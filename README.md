@@ -1,32 +1,50 @@
-# Projeto 3 - ETL e Automacao de Planilhas
+# Spreadsheet ETL Automation
 
-## Versao 0.3.0
+Python application for spreadsheet processing,
+consolidation, data quality auditing, and cleaning.
 
-Sistema Python para processar, consolidar e auditar planilhas.
+## Version 0.4.0
 
-### Processar arquivo unico
+### Features
 
-etl-planilhas --input data/input/vendas.csv --output data/output/relatorio.xlsx
+- CSV and XLSX ingestion
+- Spreadsheet consolidation
+- Data quality auditing
+- Automated data cleaning
+- Duplicate detection within each file
+- Rejected records quarantine
+- Source file and row tracking
+- Excel reports with processing indicators
 
-### Consolidar varias planilhas
+## Usage
 
-etl-planilhas --input-dir data/exemplos --output data/output/consolidado.xlsx
+### Process a single file
 
-### Auditar qualidade dos dados
+etl-planilhas --input data/input/vendas.csv --output data/output/report.xlsx
 
-etl-planilhas --audit-dir data/exemplos --output data/output/auditoria.xlsx
+### Consolidate spreadsheets
 
-A auditoria identifica:
-- Produtos sem nome
-- Quantidades negativas ou invalidas
-- Precos negativos ou invalidos
-- Possiveis registros duplicados
-- Colunas obrigatorias ausentes
+etl-planilhas --input-dir data/exemplos --output data/output/consolidated.xlsx
 
-Relatorio com abas Resumo, Por arquivo e Problemas.
-A auditoria nao altera as planilhas originais.
+### Audit data quality
 
-## Testes
+etl-planilhas --audit-dir data/exemplos --output data/output/audit.xlsx
+
+### Clean and quarantine records
+
+etl-planilhas --clean-dir data/exemplos --output data/output/cleaned.xlsx
+
+The cleaning report contains four worksheets:
+
+- Clean Data
+- Rejected Rows
+- Summary
+- By File
+
+Original input files remain unchanged.
+
+## Quality Checks
 
 python -m pytest -q
 python -m ruff check .
+python -m ruff format --check .
