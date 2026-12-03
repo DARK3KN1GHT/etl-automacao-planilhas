@@ -1,19 +1,30 @@
 # Projeto 3 - ETL e Automacao de Planilhas
 
-## Versao 0.2.0
+## Versao 0.3.0
 
-Processa arquivos CSV e XLSX individualmente ou em conjunto.
+Sistema Python para processar, consolidar e auditar planilhas.
 
-### Arquivo unico
+### Processar arquivo unico
 
 etl-planilhas --input data/input/vendas.csv --output data/output/relatorio.xlsx
 
-### Multiplos arquivos
+### Consolidar varias planilhas
 
 etl-planilhas --input-dir data/exemplos --output data/output/consolidado.xlsx
 
-O Excel consolidado possui tres abas:
-Dados, Resumo e Por arquivo.
+### Auditar qualidade dos dados
+
+etl-planilhas --audit-dir data/exemplos --output data/output/auditoria.xlsx
+
+A auditoria identifica:
+- Produtos sem nome
+- Quantidades negativas ou invalidas
+- Precos negativos ou invalidos
+- Possiveis registros duplicados
+- Colunas obrigatorias ausentes
+
+Relatorio com abas Resumo, Por arquivo e Problemas.
+A auditoria nao altera as planilhas originais.
 
 ## Testes
 
