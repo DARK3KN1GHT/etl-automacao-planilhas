@@ -1,9 +1,10 @@
-"""Batch processing with SQLite history and JSON logs."""
+"""Batch processing with retries, SQLite history and JSON logs."""
 
 import json
 import shutil
 import sqlite3
 import tempfile
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,6 @@ from etl_planilhas.limpeza import limpar_pasta
 
 
 def agora() -> str:
-    """Return current UTC timestamp."""
     return datetime.now(UTC).isoformat()
 
 
@@ -22,22 +22,16 @@ def registrar_log(
     evento: str,
     **dados: object,
 ) -> None:
-    """Append one structured JSON event."""
     arquivo = Path(caminho)
     arquivo.parent.mkdir(parents=True, exist_ok=True)
 
-    mensagem = {
-        "timestamp": agora(),
-        "event": evento,
-        **dados,
-    }
+    mensagem = {"timestamp": agora(), "event": evento, **dados}
 
     with arquivo.open("a", encoding="utf-8") as destino:
         destino.write(json.dumps(mensagem, ensure_ascii=False) + "\n")
 
 
 def iniciar_banco(caminho: str | Path) -> None:
-    """Create the SQLite execution history tables."""
     banco = Path(caminho)
     banco.parent.mkdir(parents=True, exist_ok=True)
 
@@ -55,7 +49,6 @@ def iniciar_banco(caminho: str | Path) -> None:
             )
             """
         )
-
         conexao.execute(
             """
             CREATE TABLE IF NOT EXISTS file_results (
@@ -79,15 +72,22 @@ def executar_lote(
     saida: str | Path,
     banco: str | Path,
     logs: str | Path,
+    retries: int = 0,
+    retry_delay_seconds: float = 0,
 ) -> dict:
-    """Process files independently and persist results."""
+    """Process files independently and retry failures."""
+    if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
+        raise ValueError("retries precisa ser inteiro >= 0.")
+
+    if retry_delay_seconds < 0:
+        raise ValueError("retry_delay_seconds deve ser >= 0.")
+
     arquivos = listar_arquivos(entrada)
     destino = Path(saida)
     destino.mkdir(parents=True, exist_ok=True)
 
     iniciar_banco(banco)
-
-    identificador = uuid.uuid4().hex[:12]
+    identificador = uuid.uuid4().hex
     inicio = agora()
 
     with sqlite3.connect(banco) as conexao:
@@ -113,52 +113,59 @@ def executar_lote(
     rejeitados = 0
 
     for arquivo in arquivos:
-        nome_saida = arquivo.name.replace(".", "_") + "_cleaned.xlsx"
+        relatorio = destino / (arquivo.name.replace(".", "_") + "_cleaned.xlsx")
+        erro = None
+        resultado = None
+        tentativas_realizadas = 0
 
-        relatorio = destino / nome_saida
+        for tentativa in range(1, retries + 2):
+            tentativas_realizadas = tentativa
+            try:
+                with tempfile.TemporaryDirectory() as pasta:
+                    temporaria = Path(pasta)
+                    shutil.copy2(arquivo, temporaria / arquivo.name)
+                    resultado = limpar_pasta(temporaria, relatorio)
 
-        try:
-            with tempfile.TemporaryDirectory() as temporaria:
-                pasta_temporaria = Path(temporaria)
+                break
 
-                shutil.copy2(
-                    arquivo,
-                    pasta_temporaria / arquivo.name,
-                )
+            except Exception as exc:
+                erro = f"{type(exc).__name__}: {exc}"
 
-                resultado = limpar_pasta(
-                    pasta_temporaria,
-                    relatorio,
-                )
+                if tentativa <= retries:
+                    registrar_log(
+                        logs,
+                        "file_retry",
+                        execution_id=identificador,
+                        source_file=arquivo.name,
+                        attempt=tentativa,
+                        error=erro,
+                    )
+                    if retry_delay_seconds:
+                        time.sleep(retry_delay_seconds)
 
+        if resultado is None:
+            status = "FAILED"
+            relatorio_salvo = None
+            aceitos_arquivo = 0
+            rejeitados_arquivo = 0
+            falhas += 1
+        else:
             status = "SUCCESS"
             erro = None
+            relatorio_salvo = str(relatorio)
             aceitos_arquivo = resultado["aceitos"]
             rejeitados_arquivo = resultado["rejeitados"]
-
             sucessos += 1
             aceitos += aceitos_arquivo
             rejeitados += rejeitados_arquivo
-
-        except Exception as exc:
-            status = "FAILED"
-            erro = f"{type(exc).__name__}: {exc}"
-            aceitos_arquivo = 0
-            rejeitados_arquivo = 0
-            relatorio = None
-            falhas += 1
 
         with sqlite3.connect(banco) as conexao:
             conexao.execute(
                 """
                 INSERT INTO file_results (
-                    execution_id,
-                    source_file,
-                    status,
-                    accepted_rows,
-                    rejected_rows,
-                    report_path,
-                    error_message
+                    execution_id, source_file, status,
+                    accepted_rows, rejected_rows,
+                    report_path, error_message
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
@@ -167,7 +174,7 @@ def executar_lote(
                     status,
                     aceitos_arquivo,
                     rejeitados_arquivo,
-                    str(relatorio) if relatorio else None,
+                    relatorio_salvo,
                     erro,
                 ),
             )
@@ -180,6 +187,7 @@ def executar_lote(
             status=status,
             accepted_rows=aceitos_arquivo,
             rejected_rows=rejeitados_arquivo,
+            attempts=tentativas_realizadas,
             error=erro,
         )
 
@@ -191,19 +199,11 @@ def executar_lote(
         conexao.execute(
             """
             UPDATE executions
-            SET finished_at = ?,
-                status = ?,
-                succeeded = ?,
-                failed = ?
+            SET finished_at = ?, status = ?,
+                succeeded = ?, failed = ?
             WHERE execution_id = ?
             """,
-            (
-                agora(),
-                situacao,
-                sucessos,
-                falhas,
-                identificador,
-            ),
+            (agora(), situacao, sucessos, falhas, identificador),
         )
 
     registrar_log(
@@ -233,7 +233,6 @@ def consultar_historico(
     banco: str | Path,
     limite: int = 10,
 ) -> list[dict]:
-    """Read the latest saved batch executions."""
     arquivo = Path(banco)
 
     if not arquivo.is_file():
@@ -241,16 +240,10 @@ def consultar_historico(
 
     with sqlite3.connect(arquivo) as conexao:
         conexao.row_factory = sqlite3.Row
-
         linhas = conexao.execute(
             """
-            SELECT
-                execution_id,
-                started_at,
-                status,
-                files_total,
-                succeeded,
-                failed
+            SELECT execution_id, started_at, status,
+                   files_total, succeeded, failed
             FROM executions
             ORDER BY started_at DESC
             LIMIT ?

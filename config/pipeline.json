@@ -1,0 +1,9 @@
+{
+  "input_dir": "data/exemplos",
+  "output_dir": "data/output/orchestrated",
+  "database": "data/runtime/history.sqlite3",
+  "log_file": "data/runtime/executions.jsonl",
+  "lock_file": "data/runtime/pipeline.lock",
+  "retries": 1,
+  "retry_delay_seconds": 0
+}
