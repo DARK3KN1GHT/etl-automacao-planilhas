@@ -17,6 +17,7 @@ from etl_planilhas.month_labels import (
     month_index,
     month_sort_key,
 )
+from etl_planilhas.schedule_page import show_schedule_page
 from etl_planilhas.ui_labels import translate_issue
 from etl_planilhas.web_service import processar_uploads
 
@@ -780,7 +781,7 @@ def downloads(result):
         file_name=f"SheetFlow_Annual_Report_{year}.xlsx",
         mime=("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key="annual_report_download",
     )
 
@@ -914,7 +915,7 @@ def workspace():
     if st.button(
         "Process Spreadsheets",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         disabled=not files,
     ):
         st.session_state.pop("etl_resultado", None)
@@ -1062,7 +1063,7 @@ def main():
 
         page = st.radio(
             "Menu",
-            ["Home", "Data quality", "History", "About"],
+            ["Home", "Automations", "Data quality", "History", "About"],
             label_visibility="collapsed",
             key="navigation",
         )
@@ -1084,7 +1085,7 @@ def main():
             st.button(
                 "↩ Restore Results",
                 key="sidebar_restore",
-                use_container_width=True,
+                width="stretch",
                 on_click=restore_results,
             )
 
@@ -1102,7 +1103,7 @@ def main():
         )
 
         st.caption("USD display · Original data preserved")
-        st.caption("Release 0.8.0")
+        st.caption("Release 0.9.0")
 
     st.markdown(
         """
@@ -1122,6 +1123,8 @@ def main():
 
     if page == "Home":
         workspace()
+    elif page == "Automations":
+        show_schedule_page()
     elif page == "Data quality":
         quality_center()
     elif page == "History":
@@ -1132,7 +1135,7 @@ def main():
     st.markdown(
         """
         <div class="footer">
-            SheetFlow · Version 0.8.0 ·
+            SheetFlow · Version 0.9.0 ·
             Local Processing · Original Files Preserved
         </div>
         """,
