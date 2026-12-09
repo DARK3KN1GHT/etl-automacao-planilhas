@@ -59,3 +59,28 @@ python -m ruff format --check .
 
 Feature development uses dedicated branches and pull requests.
 GitHub Actions validates code changes.
+
+
+## v0.9.0 ??? Local Automations
+
+Configure daily or interval schedules from the **Automations** page.
+Schedules and run history are stored in `data/runtime/schedules.sqlite3`.
+
+Start SheetFlow:
+
+```powershell
+python -m streamlit run src/etl_planilhas/dashboard.py
+```
+
+Run the scheduler in a **second terminal**:
+
+```powershell
+python -m etl_planilhas.scheduler serve
+```
+
+The scheduler must remain running for automatic jobs. It does not
+run as a Windows service and will stop when the process ends.
+Scheduled jobs use `config/pipeline.json`, write CLI reports to its
+configured output directory and retain SQLite batch history.
+Manual **Run now** uses the same pipeline. Times follow the computer's
+local time zone; daily jobs run on the next matching local time.
