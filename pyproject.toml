@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "etl-automacao-planilhas"
-version = "0.6.0"
+version = "0.7.0"
 requires-python = ">=3.13"
-dependencies = ["pandas>=2.2,<3", "openpyxl>=3.1,<4"]
+dependencies = ["pandas>=2.2,<3", "openpyxl>=3.1,<4", "streamlit>=1.40,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=9,<10", "ruff>=0.9"]
