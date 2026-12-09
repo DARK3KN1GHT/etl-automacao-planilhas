@@ -1,56 +1,40 @@
 # Spreadsheet ETL Automation
 
-Production-oriented CSV/XLSX processing pipeline built with Python.
+Production-oriented spreadsheet ETL system using Python.
 
-## Version 0.6.0
+## Version 0.7.0
 
 ### Features
 
 - CSV and Excel ingestion
-- Spreadsheet consolidation
-- Data quality auditing
+- Data consolidation and auditing
 - Automated cleaning and quarantine
-- Batch processing with SQLite history
-- Structured JSON Lines logs
+- Batch processing and SQLite history
+- JSON logs and retry policies
 - Configuration-driven orchestration
-- Per-file automatic retries
-- Exclusive execution lock
-- Dry-run previews
+- Streamlit interactive dashboard
+- Multiple file uploads
+- Interactive data previews
+- Excel report downloads
 - GitHub Actions CI
 
-## Configuration
+## Interactive Dashboard
 
-Edit `config/pipeline.json` to configure the source directory,
-report destination, database, logs and retry policy.
+Install dependencies:
 
-Relative paths are evaluated from the current working directory.
-Run the commands below from the project root.
+python -m pip install -e ".[dev]"
 
-## Preview Without Processing
+Run the dashboard:
 
-etl-planilhas --config config/pipeline.json --dry-run
+python -m streamlit run src/etl_planilhas/dashboard.py
 
-## Run Orchestrated Pipeline
+Open http://localhost:8501
 
-etl-planilhas --config config/pipeline.json
+Select sample spreadsheets or upload your own files.
+Click Run Data Cleaning and Audit.
+Review the data tables and download the Excel reports.
 
-## View Execution History
-
-etl-planilhas --history
-
-## Legacy Commands
-
-etl-planilhas --input data/input/vendas.csv --output data/output/report.xlsx
-
-etl-planilhas --input-dir data/exemplos --output data/output/consolidated.xlsx
-
-etl-planilhas --audit-dir data/exemplos --output data/output/audit.xlsx
-
-etl-planilhas --clean-dir data/exemplos --output data/output/cleaned.xlsx
-
-etl-planilhas --batch-dir data/exemplos --output data/output/batch
-
-## Quality Checks
+## Testing
 
 python -m pytest -q
 python -m ruff check .
@@ -58,10 +42,8 @@ python -m ruff format --check .
 
 ## Notes
 
-The lock prevents concurrent runs using the same lock file.
-If a process is terminated unexpectedly, the lock may require
-manual verification and cleanup.
-
-Retries are designed for temporary failures.
-Permanently invalid files still fail after the configured attempts.
-Scheduling is not enabled by default.
+- The dashboard runs locally.
+- Uploaded files are processed in temporary folders.
+- Input files are not modified.
+- Dashboard processing does not write to SQLite history.
+- SQLite history displays previous CLI batch executions.
