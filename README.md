@@ -1,49 +1,61 @@
-# Spreadsheet ETL Automation
+# ETL Intelligence - Spreadsheet Automation
 
-Production-oriented spreadsheet ETL system using Python.
+A production-oriented Python ETL portfolio project featuring
+spreadsheet processing, data quality analysis and a modern web UI.
 
-## Version 0.7.0
+## Version 0.8.0
 
 ### Features
 
-- CSV and Excel ingestion
-- Data consolidation and auditing
+- CSV and XLSX ingestion
+- Spreadsheet consolidation
 - Automated cleaning and quarantine
-- Batch processing and SQLite history
-- JSON logs and retry policies
-- Configuration-driven orchestration
-- Streamlit interactive dashboard
-- Multiple file uploads
-- Interactive data previews
-- Excel report downloads
-- GitHub Actions CI
+- Duplicate and invalid-data detection
+- SQLite execution history
+- JSON structured logs
+- Configurable batch orchestration
+- Automatic retry policies
+- Exclusive execution lock
+- Professional Streamlit dashboard
+- File uploads and previews
+- Quality metrics and analytics charts
+- Filterable result tables
+- Downloadable Excel reports
+- Automated CI checks
 
-## Interactive Dashboard
+## Start the Professional Dashboard
 
-Install dependencies:
+Install the project:
 
 python -m pip install -e ".[dev]"
 
-Run the dashboard:
+Run:
 
 python -m streamlit run src/etl_planilhas/dashboard.py
 
-Open http://localhost:8501
+Open the local address:
 
-Select sample spreadsheets or upload your own files.
-Click Run Data Cleaning and Audit.
-Review the data tables and download the Excel reports.
+http://localhost:8501
 
-## Testing
+## Dashboard Navigation
+
+- Workspace: upload, preview, process and export data
+- Quality center: inspect the latest dashboard analysis
+- Execution history: review previous CLI batch executions
+- About: platform capabilities and technology stack
+
+The dashboard processes files in temporary directories.
+Original input files are not modified.
+
+Dashboard uploads are not recorded in SQLite batch history.
+
+## Automated Quality Checks
 
 python -m pytest -q
 python -m ruff check .
 python -m ruff format --check .
 
-## Notes
+## GitHub
 
-- The dashboard runs locally.
-- Uploaded files are processed in temporary folders.
-- Input files are not modified.
-- Dashboard processing does not write to SQLite history.
-- SQLite history displays previous CLI batch executions.
+Feature development uses dedicated branches and pull requests.
+GitHub Actions validates code changes.

@@ -1,5 +1,6 @@
-"""Interactive dashboard for the Spreadsheet ETL platform."""
+"""Professional Streamlit interface for spreadsheet ETL automation."""
 
+import hashlib
 from io import BytesIO
 from pathlib import Path
 
@@ -7,150 +8,554 @@ import pandas as pd
 import streamlit as st
 
 from etl_planilhas.batch import consultar_historico
+from etl_planilhas.dashboard_utils import (
+    agrupar_problemas,
+    carregar_resultados,
+    percentual_qualidade,
+)
 from etl_planilhas.web_service import processar_uploads
 
 st.set_page_config(
-    page_title="Spreadsheet ETL Dashboard",
+    page_title="ETL Intelligence | Data Workspace",
     page_icon="📊",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-st.title("📊 Spreadsheet ETL Dashboard")
-st.caption("Project 3 | Version 0.7.0")
 
-st.write(
-    "Upload CSV or Excel files, inspect data quality, "
-    "clean records and download reports."
-)
+def aplicar_estilo():
+    """Apply a consistent enterprise-inspired visual theme."""
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background:
+                radial-gradient(
+                    ellipse at 85% 0%,
+                    rgba(69, 107, 215, .11),
+                    transparent 37%
+                ),
+                #0B1220;
+        }
 
-st.subheader("1. Select spreadsheets")
+        .block-container {
+            padding-top: 2.0rem;
+            padding-bottom: 3rem;
+            max-width: 1480px;
+        }
 
-usar_exemplos = st.checkbox(
-    "Use sample spreadsheets",
-    value=True,
-)
+        h1, h2, h3 {
+            letter-spacing: -.035em;
+        }
 
-arquivos = []
+        h1 {
+            font-weight: 760;
+        }
 
-if usar_exemplos:
-    pasta = Path("data/exemplos")
+        div[data-testid="stMetric"] {
+            background: #132139;
+            border: 1px solid #283852;
+            border-radius: 14px;
+            padding: 18px 20px;
+            min-height: 116px;
+        }
 
-    if pasta.is_dir():
-        arquivos = [
-            (arquivo.name, arquivo.read_bytes())
-            for arquivo in sorted(pasta.iterdir())
-            if arquivo.is_file() and arquivo.suffix.lower() in {".csv", ".xlsx"}
-        ]
+        div[data-testid="stMetricLabel"] {
+            color: #A6B6D0;
+        }
 
-    st.info(f"{len(arquivos)} sample files selected.")
+        div[data-testid="stMetricValue"] {
+            color: #F4F7FF;
+        }
 
-else:
-    uploads = st.file_uploader(
-        "Upload your CSV or Excel files",
-        type=["csv", "xlsx"],
-        accept_multiple_files=True,
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-color: #293C59;
+        }
+
+        div[data-testid="stSidebar"] {
+            border-right: 1px solid #24344D;
+        }
+
+        .hero {
+            padding: 27px 30px;
+            border: 1px solid #293C59;
+            border-radius: 18px;
+            background:
+                linear-gradient(115deg, #192D50, #101C31 75%);
+            margin-bottom: 18px;
+        }
+
+        .eyebrow {
+            color: #91B1FF;
+            font-size: .78rem;
+            font-weight: 700;
+            letter-spacing: .13em;
+            text-transform: uppercase;
+        }
+
+        .hero h1 {
+            color: #F4F7FF;
+            font-size: 2.15rem;
+            margin: 12px 0 8px;
+        }
+
+        .hero p {
+            color: #B6C5DC;
+            font-size: .99rem;
+            margin: 0;
+        }
+
+        .section-note {
+            color: #9AABC7;
+            font-size: .9rem;
+            margin-top: -5px;
+            margin-bottom: 15px;
+        }
+
+        .app-footer {
+            color: #8598B5;
+            padding-top: 18px;
+            border-top: 1px solid #253650;
+            font-size: .82rem;
+        }
+
+        button[kind="primary"] {
+            font-weight: 650;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
     )
 
-    if uploads:
-        arquivos = [(arquivo.name, arquivo.getvalue()) for arquivo in uploads]
 
-st.subheader("2. Run processing")
+def cabecalho():
+    st.markdown(
+        """
+        <div class="hero">
+            <div class="eyebrow">DATA OPERATIONS / VERSION 0.8.0</div>
+            <h1>ETL Intelligence Workspace</h1>
+            <p>
+                Spreadsheet processing, quality monitoring and
+                actionable reports in a single workspace.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-if st.button(
-    "Run Data Cleaning and Audit",
-    type="primary",
-    disabled=not arquivos,
-):
-    st.session_state.pop("etl_resultado", None)
 
-    try:
-        with st.spinner("Processing spreadsheets..."):
-            resultado = processar_uploads(arquivos)
-            st.session_state["etl_resultado"] = resultado
+def assinatura(arquivos):
+    """Identify the selected files to prevent stale results."""
+    resumo = hashlib.sha256()
 
-        st.success("Processing completed successfully!")
+    for nome, conteudo in arquivos:
+        resumo.update(nome.encode("utf-8"))
+        resumo.update(len(conteudo).to_bytes(8, "big"))
+        resumo.update(hashlib.sha256(conteudo).digest())
 
-    except (ValueError, OSError, KeyError) as erro:
-        st.error(f"Processing failed: {erro}")
+    return resumo.hexdigest()
 
-resultado = st.session_state.get("etl_resultado")
 
-if resultado:
+def arquivos_exemplo():
+    pasta = Path("data/exemplos")
+
+    if not pasta.is_dir():
+        return []
+
+    return [
+        (arquivo.name, arquivo.read_bytes())
+        for arquivo in sorted(pasta.iterdir())
+        if arquivo.is_file() and arquivo.suffix.lower() in {".csv", ".xlsx"}
+    ]
+
+
+def mostrar_metricas(resultado):
     limpeza = resultado["limpeza"]
     auditoria = resultado["auditoria"]
 
-    st.subheader("3. Processing results")
-
-    col1, col2, col3, col4 = st.columns(4)
-
-    col1.metric("Files", limpeza["arquivos"])
-    col2.metric("Accepted rows", limpeza["aceitos"])
-    col3.metric("Rejected rows", limpeza["rejeitados"])
-    col4.metric("Audit issues", auditoria["problemas"])
-
-    aba1, aba2, aba3, aba4 = st.tabs(
-        ["Clean Data", "Rejected Rows", "Audit Issues", "Summary"]
+    qualidade = percentual_qualidade(
+        limpeza["aceitos"],
+        limpeza["rejeitados"],
     )
 
-    with aba1:
-        dados = pd.read_excel(
-            BytesIO(resultado["excel_limpeza"]),
-            sheet_name="Clean Data",
-        )
-        st.dataframe(dados, width="stretch")
+    a, b, c, d = st.columns(4)
 
-    with aba2:
-        rejeitados = pd.read_excel(
-            BytesIO(resultado["excel_limpeza"]),
-            sheet_name="Rejected Rows",
-        )
-        st.dataframe(rejeitados, width="stretch")
+    a.metric("FILES PROCESSED", limpeza["arquivos"])
+    b.metric("ACCEPTED ROWS", limpeza["aceitos"])
+    c.metric("REJECTED ROWS", limpeza["rejeitados"])
+    d.metric("DATA QUALITY", f"{qualidade}%")
 
-    with aba3:
-        problemas = pd.read_excel(
-            BytesIO(resultado["excel_auditoria"]),
-            sheet_name="Problemas",
-        )
-        st.dataframe(problemas, width="stretch")
+    st.caption(
+        f"{auditoria['problemas']} audit issue(s) identified "
+        "during the last processing run."
+    )
 
-    with aba4:
-        resumo = pd.read_excel(
-            BytesIO(resultado["excel_limpeza"]),
-            sheet_name="Summary",
-        )
-        st.dataframe(resumo, width="stretch")
+    st.progress(qualidade / 100)
 
-    st.subheader("4. Download reports")
+
+def mostrar_downloads(resultado):
+    st.subheader("Export reports")
+    st.caption("Download the original Excel outputs generated by the ETL.")
 
     esquerda, direita = st.columns(2)
 
     with esquerda:
         st.download_button(
-            "Download Cleaned Excel",
+            "Download cleaned workbook",
             data=resultado["excel_limpeza"],
-            file_name="cleaned_report.xlsx",
+            file_name="etl_cleaned_report.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="download_clean",
         )
 
     with direita:
         st.download_button(
-            "Download Audit Excel",
+            "Download quality audit",
             data=resultado["excel_auditoria"],
-            file_name="audit_report.xlsx",
+            file_name="etl_quality_audit.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="download_audit",
         )
 
-st.divider()
 
-with st.expander("Previous CLI Batch Executions"):
-    historico = consultar_historico("data/runtime/history.sqlite3")
+def mostrar_resultados(resultado):
+    tabelas = carregar_resultados(resultado)
 
-    if historico:
-        st.dataframe(pd.DataFrame(historico), width="stretch")
+    mostrar_metricas(resultado)
+
+    st.divider()
+    st.subheader("Processing analytics")
+
+    esquerda, direita = st.columns([1.15, 1])
+
+    with esquerda:
+        st.markdown("**Records by source file**")
+
+        por_arquivo = tabelas["by_file"]
+
+        if not por_arquivo.empty:
+            grafico = por_arquivo.set_index("arquivo")[
+                ["registros_aceitos", "registros_rejeitados"]
+            ]
+            st.bar_chart(grafico, height=290)
+        else:
+            st.info("No source data available.")
+
+    with direita:
+        st.markdown("**Quality issue breakdown**")
+
+        frequencias = agrupar_problemas(tabelas["issues"])
+
+        if not frequencias.empty:
+            st.bar_chart(
+                frequencias.set_index("Issue")["Count"],
+                horizontal=True,
+                height=290,
+            )
+        else:
+            st.success("No quality issues found.")
+
+    st.divider()
+    st.subheader("Data explorer")
+
+    abas = st.tabs(["Clean records", "Rejected records", "Audit issues", "Summary"])
+
+    with abas[0]:
+        tabela = tabelas["clean"]
+
+        if not tabela.empty:
+            arquivos = sorted(tabela["arquivo_origem"].unique())
+            filtro = st.selectbox(
+                "Filter by source file",
+                ["All files", *arquivos],
+                key="clean_filter",
+            )
+
+            if filtro != "All files":
+                tabela = tabela[tabela["arquivo_origem"] == filtro]
+
+        st.dataframe(
+            tabela,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with abas[1]:
+        st.info(
+            "Rejected records are preserved with their source row and rejection reason."
+        )
+        st.dataframe(
+            tabelas["rejected"],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with abas[2]:
+        st.dataframe(
+            tabelas["issues"],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with abas[3]:
+        st.dataframe(
+            tabelas["summary"],
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.markdown("**Breakdown by file**")
+        st.dataframe(
+            tabelas["by_file"],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    st.divider()
+    mostrar_downloads(resultado)
+
+
+def pagina_workspace():
+    st.subheader("01 / Data ingestion")
+    st.markdown(
+        '<p class="section-note">'
+        "Choose sample data or upload spreadsheets from your computer."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+
+    origem = st.radio(
+        "Data source",
+        ["Sample data", "Upload files"],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+
+    if origem == "Sample data":
+        arquivos = arquivos_exemplo()
+        st.info(f"{len(arquivos)} sample spreadsheets ready.")
     else:
-        st.info("No previous CLI batch executions found.")
+        uploads = st.file_uploader(
+            "Drag and drop CSV or XLSX files",
+            type=["csv", "xlsx"],
+            accept_multiple_files=True,
+            help="Up to 20 files, 20 MB per file.",
+        )
 
-st.caption(
-    "Uploads are processed locally using temporary directories. "
-    "Original files remain unchanged."
-)
+        arquivos = [(arquivo.name, arquivo.getvalue()) for arquivo in (uploads or [])]
+
+    if arquivos:
+        st.markdown("**Selected files**")
+        inventario = pd.DataFrame(
+            [
+                {
+                    "File": nome,
+                    "Size (KB)": round(len(conteudo) / 1024, 1),
+                    "Format": Path(nome).suffix.upper().lstrip("."),
+                }
+                for nome, conteudo in arquivos
+            ]
+        )
+
+        st.dataframe(
+            inventario,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        with st.expander("Preview first source file"):
+            nome, conteudo = arquivos[0]
+
+            try:
+                if nome.lower().endswith(".csv"):
+                    previa = pd.read_csv(BytesIO(conteudo), nrows=6)
+                else:
+                    previa = pd.read_excel(BytesIO(conteudo), nrows=6)
+
+                st.dataframe(
+                    previa,
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            except Exception as erro:
+                st.warning(f"Preview unavailable: {erro}")
+
+    st.divider()
+    st.subheader("02 / Run pipeline")
+    st.caption(
+        "Run data validation, automated cleaning and auditing "
+        "without modifying source files."
+    )
+
+    executar = st.button(
+        "Run cleaning & quality audit",
+        type="primary",
+        use_container_width=True,
+        disabled=not arquivos,
+    )
+
+    atual = assinatura(arquivos) if arquivos else None
+
+    if executar:
+        try:
+            with st.spinner("Validating and processing files..."):
+                resultado = processar_uploads(arquivos)
+
+            st.session_state["etl_resultado"] = resultado
+            st.session_state["etl_assinatura"] = atual
+            st.success("Pipeline completed successfully.")
+
+        except Exception as erro:
+            st.session_state.pop("etl_resultado", None)
+            st.session_state.pop("etl_assinatura", None)
+            st.error(f"Processing failed: {erro}")
+
+    resultado = st.session_state.get("etl_resultado")
+    assinatura_anterior = st.session_state.get("etl_assinatura")
+
+    if resultado and assinatura_anterior == atual:
+        st.divider()
+        st.subheader("03 / Results")
+        mostrar_resultados(resultado)
+
+    elif resultado:
+        st.warning(
+            "The selected files have changed. Run the pipeline "
+            "again to refresh the results."
+        )
+
+    else:
+        st.caption(
+            "Select your files and run the pipeline to see "
+            "analytics and downloadable reports."
+        )
+
+
+def pagina_quality():
+    st.subheader("Data quality center")
+    st.caption("Review the most recently processed dataset.")
+
+    resultado = st.session_state.get("etl_resultado")
+
+    if not resultado:
+        st.info(
+            "No dashboard analysis yet. Open Workspace and "
+            "run a cleaning and audit job."
+        )
+        return
+
+    mostrar_resultados(resultado)
+
+
+def pagina_history():
+    st.subheader("Execution history")
+    st.caption("Persistent history from the command-line batch pipeline.")
+
+    historico = consultar_historico(
+        "data/runtime/history.sqlite3",
+        limite=30,
+    )
+
+    if not historico:
+        st.info("No batch executions recorded yet.")
+        return
+
+    dados = pd.DataFrame(historico)
+
+    a, b, c = st.columns(3)
+
+    a.metric("RECORDED RUNS", len(dados))
+    b.metric(
+        "SUCCESSFUL",
+        int((dados["status"] == "SUCCESS").sum()),
+    )
+    c.metric(
+        "RUNS WITH FAILURES",
+        int((dados["failed"] > 0).sum()),
+    )
+
+    st.dataframe(
+        dados,
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    st.caption(
+        "Dashboard uploads are temporary and are not added to the SQLite batch history."
+    )
+
+
+def pagina_about():
+    st.subheader("About this workspace")
+
+    st.write(
+        "ETL Intelligence is a Python-based spreadsheet automation portfolio project."
+    )
+
+    st.markdown(
+        """
+        **Platform capabilities**
+
+        - CSV and Excel ingestion
+        - Data quality audits and duplicate detection
+        - Cleaning and rejected-row quarantine
+        - Batch processing and SQLite history
+        - Structured logs, configuration and retries
+        - Interactive analysis and Excel downloads
+
+        **Tech stack**
+
+        Python, Pandas, OpenPyXL, Streamlit, SQLite,
+        Pytest, Ruff and GitHub Actions.
+        """
+    )
+
+    st.caption("Release 0.8.0 | Local development edition")
+
+
+def main():
+    aplicar_estilo()
+
+    with st.sidebar:
+        st.markdown("## ◈ ETL Intelligence")
+        st.caption("DATA OPERATIONS PLATFORM")
+        st.divider()
+
+        pagina = st.radio(
+            "Navigation",
+            [
+                "Workspace",
+                "Quality center",
+                "Execution history",
+                "About",
+            ],
+        )
+
+        st.divider()
+        st.caption("ENVIRONMENT")
+        st.success("LOCAL / READY")
+        st.caption("Python ETL · Release 0.8.0")
+
+    cabecalho()
+
+    if pagina == "Workspace":
+        pagina_workspace()
+    elif pagina == "Quality center":
+        pagina_quality()
+    elif pagina == "Execution history":
+        pagina_history()
+    else:
+        pagina_about()
+
+    st.markdown(
+        '<div class="app-footer">'
+        "ETL Intelligence · Local workspace · "
+        "Source files are never overwritten."
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
